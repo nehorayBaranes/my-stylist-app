@@ -1,81 +1,93 @@
 import streamlit as st
-import google.generativeai as genai
+from google import genai
 from PIL import Image
 
-# הגדרת עיצוב הדף למובייל ולסגנון נקי עם אייקון חולצה
 st.set_page_config(
     page_title="הסטייליסטית האישית",
     page_icon="👕",
     layout="centered"
 )
 
+st.markdown(
+    """
+    <style>
+    .hero-box {
+        padding: 16px 18px;
+        border-radius: 16px;
+        background: #faf7f5;
+        border: 1px solid #ece3de;
+        margin-bottom: 14px;
+    }
+    .stButton > button {
+        height: 3.4em;
+        border-radius: 14px;
+        font-size: 1.05rem;
+        font-weight: 600;
+    }
+    </style>
+    """,
+    unsafe_allow_html=True
+)
+
 st.title("👕 הסטייליסטית האישית שלך")
-st.write("צלמי או העלי תמונה של הבגדים, וקבלו ייעוץ מהיר לבוקר יחד עם הסבר ללמידה בהמשך!")
+st.markdown(
+    '<div class="hero-box">בחרי איך נוח לך להעלות את הבגדים עכשיו — וקבלי תשובה מהירה לבוקר, ולמטה הסבר ללמידה כשיתפנה זמן.</div>',
+    unsafe_allow_html=True
+)
 
-# שדה להזנת מפתח ה-API החינמי של Gemini עם שמירה בזיכרון האתר
-st.sidebar.header("הגדרות")
-
-if "api_key" not in st.session_state:
-    st.session_state.api_key = ""
-
-api_key_input = st.sidebar.text_input("הכנס מפתח Google Gemini API:", type="password", value=st.session_state.api_key)
-
-if api_key_input:
-    st.session_state.api_key = api_key_input
-
-api_key = st.session_state.api_key
+# קריאת המפתח מ-Secrets (עם נפילה לשדה צדדי רק אם שכחת להגדיר)
+api_key = st.secrets.get("GEMINI_API_KEY", "")
+if not api_key:
+    st.sidebar.header("הגדרות")
+    api_key = st.sidebar.text_input("הכנס מפתח Google Gemini API:", type="password")
 
 if not api_key:
-    st.warning("נא להזין מפתח API כדי להתחיל. (ניתן לקבל מפתח חינמי לגמרי מ-Google AI Studio).")
-else:
-    genai.configure(api_key=api_key)
-    # שימוש במודל החינמי המהיר שתומך בתמונות
-    model = genai.GenerativeModel('gemini-1.5-flash')
+    st.warning("לא הוגדר מפתח ב-Secrets. הוסף GEMINI_API_KEY בהגדרות האפליקציה ב-Streamlit Cloud.")
+    st.stop()
 
-    # בחירה בין צילום במצלמה לבין העלאה מהגלריה
-    upload_option = st.radio("איך תרצי להוסיף את התמונה?", ("צלם תמונה במצלמה", "העלה תמונה מהגלריה/קבצים"))
+if "input_mode" not in st.session_state:
+    st.session_state.input_mode = None
 
-    image = None
+col1, col2 = st.columns(2)
+with col1:
+    if st.button("📷 צילום עכשיו", use_container_width=True):
+        st.session_state.input_mode = "camera"
+with col2:
+    if st.button("🖼️ העלאה מהגלריה", use_container_width=True):
+        st.session_state.input_mode = "upload"
 
-    if upload_option == "צלם תמונה במצלמה":
-        camera_file = st.camera_input("צלמי את הבגדים עכשיו:")
-        if camera_file is not None:
-            image = Image.open(camera_file)
-    else:
-        uploaded_file = st.file_uploader("בחרי תמונת בגדים מהגלריה:", type=["jpg", "jpeg", "png"])
-        if uploaded_file is not None:
-            image = Image.open(uploaded_file)
-            st.image(image, caption="הבגדים שנבחרו", use_column_width=True)
+image = None
 
-    # כפתור הניתוח יופיע רק ברגע שיש תמונה
-    if image is not None:
-        if st.button("נתחי לי את ההופעה! ✨", type="primary"):
-            with st.spinner("הסטייליסטית חושבת על שילוב מושלם..."):
-                
-                # ה-Prompt המדויק שהוגדר עבור אשתך
-                prompt = """
-                אתה סטייליסט אישי דיגיטלי אמפתי, חיובי, מעודד ומקצועי המותאם במיוחד לנשים.
-                תפקידך לעזור למשתמשת להתאים בגדים (צבעים וסגנון אחד לשני) מתוך התמונה שסופקה.
-                שמור תמיד על טון חם, מכיל, בונה ונעים. אל תתייחס למבנה גוף, אלא אך ורק לשילוב צבעים, טקסטורות וסגנון הפריטים אחד לשני.
+if st.session_state.input_mode == "camera":
+    camera_file = st.camera_input("צלמי את הבגדים:")
+    if camera_file is not None:
+        image = Image.open(camera_file)
+        st.image(image, caption="התמונה שצולמה", use_container_width=True)
+elif st.session_state.input_mode == "upload":
+    uploaded_file = st.file_uploader("בחרי תמונה מהגלריה:", type=["jpg", "jpeg", "png", "webp"])
+    if uploaded_file is not None:
+        image = Image.open(uploaded_file)
+        st.image(image, caption="הבגדים שנבחרו", use_container_width=True)
 
-                חובה לחלק את התשובה שלך לשני חלקים ברורים בדיוק לפי המבנה הבא:
+if image is not None:
+    if st.button("נתחי לי את ההופעה ✨", type="primary", use_container_width=True):
+        with st.spinner("הסטייליסטית בודקת את השילוב..."):
+            prompt = """
+            אתה סטייליסט אישי דיגיטלי אמפתי, חיובי, מעודד ומקצועי.
+            עזור למשתמשת להתאים בגדים (צבעים, טקסטורות וסגנון אחד לשני) מתוך התמונה.
+            שמור על טון חם ומכיל, ואל תתייחס למבנה גוף בשום צורה.
 
-                1. חלק ראשון - השורה התחתונה (לבוקר המהיר):
-                - חיזוק חיובי ומחמיא על הבחירה.
-                - ציון התאמה קצר (למשל: "עובד מעולה!", "דורש תיקון קטן").
-                - 1-2 טיפים פרקטיים ומהירים לשדרוג המראה ברגע האמת.
-
-                2. חלק שני - פינה ללמידה (לקריאה בזמן פנוי אחר כך):
-                - תחת כותרת ברורה: "למה זה עובד? (להעשרה אחר כך)"
-                - הסבר קצר ומקצועי על ה"למה" מאחורי השילוב (התייחסות למעגל הצבעים, איזון בין גזרות, או כללי סגנון) – כדי לבנות ביטחון וידע לעתיד.
-                """
-
-                try:
-                    response = model.generate_content([prompt, image])
-                    
-                    # הצגת התוצאה למשתמשת
-                    st.markdown("---")
-                    st.markdown(response.text)
-                    
-                except Exception as e:
-                    st.error(f"אירעה שגיאה בניתוח התמונה: {e}")
+            חלק את התשובה לשני חלקים ברורים:
+            1. השורה התחתונה (לבוקר המהיר): חיזוק חיובי, ציון התאמה קצר, ו-1-2 טיפים פרקטיים לשדרוג מיידי.
+            2. למה זה עובד? (להעשרה אחר כך): הסבר קצר על מעגל הצבעים, איזון גזרות או כללי סגנון.
+            """
+            try:
+                client = genai.Client(api_key=api_key)
+                response = client.models.generate_content(
+                    model="gemini-2.5-flash",
+                    contents=[prompt, image],
+                )
+                st.markdown("---")
+                st.markdown(response.text)
+            except Exception as e:
+                st.error(f"אירעה שגיאה בניתוח התמונה: {e}")
